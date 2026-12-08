@@ -155,7 +155,7 @@ def main():
                 print(f"[POSTED] {item['name']} -> {title} ({res.get('id') or res.get('post_id')})")
             except Exception as err:
                 print(f"[ERROR] {item['name']} -> {err}")
-                break
+                continue
 
     if changed:
         save_posted(posted)
