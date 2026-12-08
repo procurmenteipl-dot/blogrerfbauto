@@ -33,6 +33,12 @@ TARGETS = [
 ]
 
 
+def clean_token(raw_token):
+    if not raw_token:
+        return ""
+    return re.sub(r"\s+", "", raw_token).strip()
+
+
 def load_posted():
     if os.path.exists(STATE_FILE):
         with open(STATE_FILE, "r", encoding="utf-8") as f:
@@ -115,7 +121,8 @@ def main():
     changed = False
 
     for item in TARGETS:
-        if not item["page_token"]:
+        token = clean_token(item["page_token"])
+        if not token:
             print(f"[SKIP] Missing token for {item['name']}")
             continue
 
@@ -133,18 +140,22 @@ def main():
             if not link or key in posted:
                 continue
 
-            res = publish_post(
-                item["page_id"],
-                item["page_token"],
-                title,
-                link,
-                summary,
-                image_url,
-                item.get("hashtags", ""),
-            )
-            posted.add(key)
-            changed = True
-            print(f"[POSTED] {item['name']} -> {title} ({res.get('id') or res.get('post_id')})")
+            try:
+                res = publish_post(
+                    item["page_id"],
+                    token,
+                    title,
+                    link,
+                    summary,
+                    image_url,
+                    item.get("hashtags", ""),
+                )
+                posted.add(key)
+                changed = True
+                print(f"[POSTED] {item['name']} -> {title} ({res.get('id') or res.get('post_id')})")
+            except Exception as err:
+                print(f"[ERROR] {item['name']} -> {err}")
+                break
 
     if changed:
         save_posted(posted)
