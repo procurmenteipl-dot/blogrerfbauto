@@ -39,16 +39,23 @@ def clean_token(raw_token):
     return re.sub(r"\s+", "", raw_token).strip()
 
 
-def load_posted():
+def load_state():
     if os.path.exists(STATE_FILE):
         with open(STATE_FILE, "r", encoding="utf-8") as f:
-            return set(json.load(f))
-    return set()
+            data = json.load(f)
+            if isinstance(data, dict):
+                return set(data.get("posted", [])), set(data.get("initialized_pages", []))
+            return set(data), set()
+    return set(), set()
 
 
-def save_posted(posted_set):
+def save_state(posted_set, initialized_pages_set):
+    payload = {
+        "initialized_pages": sorted(list(initialized_pages_set)),
+        "posted": sorted(list(posted_set)),
+    }
     with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(sorted(list(posted_set)), f, ensure_ascii=False, indent=2)
+        json.dump(payload, f, ensure_ascii=False, indent=2)
 
 
 def clean_text(raw_html):
@@ -117,17 +124,30 @@ def publish_post(page_id, page_token, title, link, summary, image_url, hashtags)
 
 
 def main():
-    posted = load_posted()
+    posted, initialized_pages = load_state()
     changed = False
 
     for item in TARGETS:
+        page_id = item["page_id"]
         token = clean_token(item["page_token"])
         if not token:
             print(f"[SKIP] Missing token for {item['name']}")
             continue
 
         feed = feedparser.parse(item["feed_url"])
-        for entry in reversed(feed.entries):
+        entries = list(reversed(feed.entries))
+
+        if page_id not in initialized_pages:
+            for entry in entries:
+                link = entry.get("link")
+                if link:
+                    posted.add(f"{page_id}::{link}")
+            initialized_pages.add(page_id)
+            changed = True
+            print(f"[BASELINE] {item['name']} -> {len(entries)} existing posts recorded without publishing.")
+            continue
+
+        for entry in entries:
             link = entry.get("link")
             title = clean_text(entry.get("title", "New Post"))
             raw_desc = entry.get("summary", "") or (
@@ -135,14 +155,14 @@ def main():
             )
             summary = clean_text(raw_desc)
             image_url = extract_image_url(entry)
-            key = f"{item['page_id']}::{link}"
+            key = f"{page_id}::{link}"
 
             if not link or key in posted:
                 continue
 
             try:
                 res = publish_post(
-                    item["page_id"],
+                    page_id,
                     token,
                     title,
                     link,
@@ -152,13 +172,16 @@ def main():
                 )
                 posted.add(key)
                 changed = True
-                print(f"[POSTED] {item['name']} -> {title} ({res.get('id') or res.get('post_id')})")
+                print(
+                    f"[POSTED] {item['name']} -> {title} "
+                    f"({res.get('id') or res.get('post_id')})"
+                )
             except Exception as err:
                 print(f"[ERROR] {item['name']} -> {err}")
                 continue
 
     if changed:
-        save_posted(posted)
+        save_state(posted, initialized_pages)
 
 
 if __name__ == "__main__":
