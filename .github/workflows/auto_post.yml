@@ -25,9 +25,7 @@ jobs:
 
       - name: Run publisher
         env:
-          USA_TREND_TOKEN: ${{ secrets.USA_TREND_TOKEN }}
-          GLOBAL_CAREER_TOKEN: ${{ secrets.GLOBAL_CAREER_TOKEN }}
-          HNS_NEWS_TOKEN: ${{ secrets.HNS_NEWS_TOKEN }}
+          FB_SYSTEM_TOKEN: ${{ secrets.FB_SYSTEM_TOKEN }}
         run: python publish.py
 
       - name: Save posted history
